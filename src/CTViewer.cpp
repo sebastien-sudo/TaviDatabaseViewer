@@ -1,5 +1,6 @@
 #include "CTViewer.h"
 #include "SliceViewer.h"
+#include "VolumeViewer.h"
 
 #include <QVBoxLayout>
 #include <QHBoxLayout>
@@ -36,6 +37,23 @@ void CTViewer::setupUI()
     m_windowPresetCombo->addItem("Liver (W:150 L:30)");
     m_windowPresetCombo->addItem("Mediastinum (W:350 L:50)");
     controlsLayout->addWidget(m_windowPresetCombo);
+
+    auto* helpBtn = new QPushButton("?");
+    helpBtn->setFixedSize(24, 24);
+    helpBtn->setToolTip(
+        "Controls:\n"
+        "2D Views:\n"
+        "  - Mouse wheel: Scroll slices\n"
+        "  - Left drag: Window/Level\n"
+        "  - Right drag: Zoom\n"
+        "  - Middle drag: Pan\n"
+        "\n"
+        "3D Volume:\n"
+        "  - Left drag: Rotate\n"
+        "  - Right drag: Zoom\n"
+        "  - Middle drag: Pan"
+    );
+    controlsLayout->addWidget(helpBtn);
     controlsLayout->addStretch();
 
     mainLayout->addWidget(controlsWidget);
@@ -127,16 +145,23 @@ void CTViewer::setupUI()
     m_viewerLayout->setColumnStretch(0, 1);
     m_viewerLayout->setColumnStretch(1, 1);
 
-    // Info panel (bottom-right)
-    m_infoGroup = new QGroupBox("Info");
-    auto* infoLayout = new QVBoxLayout(m_infoGroup);
-    infoLayout->addWidget(new QLabel("Controls:"));
-    infoLayout->addWidget(new QLabel("- Mouse wheel: Scroll slices"));
-    infoLayout->addWidget(new QLabel("- Left drag: Window/Level"));
-    infoLayout->addWidget(new QLabel("- Right drag: Zoom"));
-    infoLayout->addWidget(new QLabel("- Middle drag: Pan"));
-    infoLayout->addStretch();
-    m_viewerLayout->addWidget(m_infoGroup, 1, 1);
+    // 3D Volume view (bottom-right)
+    m_volumeViewer = new VolumeViewer();
+
+    m_volumeGroup = new QGroupBox("3D Volume");
+    auto* volumeLayout = new QVBoxLayout(m_volumeGroup);
+    volumeLayout->setContentsMargins(2, 2, 2, 2);
+
+    auto* volumeHeaderLayout = new QHBoxLayout();
+    volumeHeaderLayout->addStretch();
+    m_volumeExpandBtn = new QPushButton("Expand");
+    m_volumeExpandBtn->setFixedWidth(60);
+    volumeHeaderLayout->addWidget(m_volumeExpandBtn);
+    volumeLayout->addLayout(volumeHeaderLayout);
+
+    volumeLayout->addWidget(m_volumeViewer, 1);
+
+    m_viewerLayout->addWidget(m_volumeGroup, 1, 1);
 
     mainLayout->addWidget(viewerWidget, 1);
 
@@ -184,6 +209,7 @@ void CTViewer::setupUI()
     connect(m_axialExpandBtn, &QPushButton::clicked, this, &CTViewer::onExpandAxial);
     connect(m_coronalExpandBtn, &QPushButton::clicked, this, &CTViewer::onExpandCoronal);
     connect(m_sagittalExpandBtn, &QPushButton::clicked, this, &CTViewer::onExpandSagittal);
+    connect(m_volumeExpandBtn, &QPushButton::clicked, this, &CTViewer::onExpandVolume);
 }
 
 void CTViewer::onExpandAxial()
@@ -213,6 +239,15 @@ void CTViewer::onExpandSagittal()
     }
 }
 
+void CTViewer::onExpandVolume()
+{
+    if (m_expandedView == 3) {
+        expandView(-1);  // Collapse
+    } else {
+        expandView(3);   // Expand volume
+    }
+}
+
 void CTViewer::expandView(int viewIndex)
 {
     m_expandedView = viewIndex;
@@ -221,29 +256,30 @@ void CTViewer::expandView(int viewIndex)
     m_viewerLayout->removeWidget(m_axialGroup);
     m_viewerLayout->removeWidget(m_coronalGroup);
     m_viewerLayout->removeWidget(m_sagittalGroup);
-    m_viewerLayout->removeWidget(m_infoGroup);
+    m_viewerLayout->removeWidget(m_volumeGroup);
 
     if (viewIndex == -1) {
         // Show all views in original positions
         m_axialGroup->show();
         m_coronalGroup->show();
         m_sagittalGroup->show();
-        m_infoGroup->show();
+        m_volumeGroup->show();
 
         m_viewerLayout->addWidget(m_axialGroup, 0, 0);
         m_viewerLayout->addWidget(m_coronalGroup, 0, 1);
         m_viewerLayout->addWidget(m_sagittalGroup, 1, 0);
-        m_viewerLayout->addWidget(m_infoGroup, 1, 1);
+        m_viewerLayout->addWidget(m_volumeGroup, 1, 1);
 
         m_axialExpandBtn->setText("Expand");
         m_coronalExpandBtn->setText("Expand");
         m_sagittalExpandBtn->setText("Expand");
+        m_volumeExpandBtn->setText("Expand");
     } else {
         // Hide all except selected, make selected span 2x2
         m_axialGroup->setVisible(viewIndex == 0);
         m_coronalGroup->setVisible(viewIndex == 1);
         m_sagittalGroup->setVisible(viewIndex == 2);
-        m_infoGroup->hide();
+        m_volumeGroup->setVisible(viewIndex == 3);
 
         if (viewIndex == 0) {
             m_viewerLayout->addWidget(m_axialGroup, 0, 0, 2, 2);
@@ -254,6 +290,9 @@ void CTViewer::expandView(int viewIndex)
         } else if (viewIndex == 2) {
             m_viewerLayout->addWidget(m_sagittalGroup, 0, 0, 2, 2);
             m_sagittalExpandBtn->setText("Collapse");
+        } else if (viewIndex == 3) {
+            m_viewerLayout->addWidget(m_volumeGroup, 0, 0, 2, 2);
+            m_volumeExpandBtn->setText("Collapse");
         }
     }
 
@@ -261,6 +300,7 @@ void CTViewer::expandView(int viewIndex)
     if (m_axialGroup->isVisible()) m_axialViewer->render();
     if (m_coronalGroup->isVisible()) m_coronalViewer->render();
     if (m_sagittalGroup->isVisible()) m_sagittalViewer->render();
+    if (m_volumeGroup->isVisible()) m_volumeViewer->render();
 }
 
 void CTViewer::loadCT(const QString& filePath)
@@ -291,6 +331,7 @@ void CTViewer::loadCT(const QString& filePath)
     m_axialViewer->setImageData(m_imageData);
     m_coronalViewer->setImageData(m_imageData);
     m_sagittalViewer->setImageData(m_imageData);
+    m_volumeViewer->setImageData(m_imageData);
 
     // Update sliders
     updateSliceSliders();
@@ -349,6 +390,7 @@ void CTViewer::resetView()
     m_axialViewer->resetCamera();
     m_coronalViewer->resetCamera();
     m_sagittalViewer->resetCamera();
+    m_volumeViewer->resetCamera();
 
     // Reset window/level
     m_windowPresetCombo->setCurrentIndex(0);
@@ -395,4 +437,5 @@ void CTViewer::applyWindowPreset(int index)
     m_axialViewer->setWindowLevel(window, level);
     m_coronalViewer->setWindowLevel(window, level);
     m_sagittalViewer->setWindowLevel(window, level);
+    m_volumeViewer->setVolumePreset(index);
 }

@@ -36,6 +36,7 @@ set(SOURCES
     src/CTViewer.cpp
     src/PatientBrowser.cpp
     src/SliceViewer.cpp
+    src/VolumeViewer.cpp
 )
 
 set(HEADERS
@@ -43,6 +44,7 @@ set(HEADERS
     src/CTViewer.h
     src/PatientBrowser.h
     src/SliceViewer.h
+    src/VolumeViewer.h
 )
 
 # Create executable
